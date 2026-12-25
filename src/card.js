@@ -45,16 +45,21 @@ export function renderCard(qr) {
   return canvas;
 }
 
-export function saveCard(qr) {
-  return new Promise((resolve, reject) => {
-    renderCard(qr).toBlob((blob) => {
-      if (!blob) return reject(new Error('Gambar tidak bisa dibuat'));
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = 'qr-hadiah-natal.png';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-      resolve();
-    }, 'image/png');
-  });
+const NAME = 'qr-hadiah-natal.png';
+
+/** Di HP membuka menu bagikan (bisa langsung ke Galeri atau WhatsApp), di desktop mengunduh berkas. */
+export async function saveCard(qr, preferShare) {
+  const blob = await new Promise((resolve) => renderCard(qr).toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Gambar tidak bisa dibuat');
+  const files = [new File([blob], NAME, { type: 'image/png' })];
+  if (preferShare && navigator.canShare?.({ files })) {
+    await navigator.share({ files });
+    return 'shared';
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = NAME;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  return 'saved';
 }

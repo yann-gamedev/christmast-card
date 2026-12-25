@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { defineConfig, loadEnv } from 'vite';
 import config from './kartu.config.js';
 import { giftLink, redirectToGift, siteUrl } from './lib/gift.js';
@@ -22,6 +24,16 @@ export default defineConfig(({ mode }) => {
         name: 'kartu',
         configureServer: serveGift,
         configurePreviewServer: serveGift,
+        // Isi service worker dengan daftar berkas hasil build, supaya kartu bisa dibuka tanpa internet.
+        generateBundle(_, bundle) {
+          const files = Object.keys(bundle).filter((f) => f !== 'index.html' && !/(greek|cyrillic)/.test(f));
+          const list = ['/', '/manifest.webmanifest', '/favicon.svg', ...files.map((f) => `/${f}`)];
+          const version = createHash('sha256').update(JSON.stringify([list, ready])).digest('hex').slice(0, 10);
+          const source = readFileSync('src/sw.js', 'utf8')
+            .replace('__VERSION__', JSON.stringify(version))
+            .replace('__FILES__', JSON.stringify(list));
+          this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+        },
         transformIndexHtml: (html) => html.replaceAll('%SITE%', site),
       },
     ],

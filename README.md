@@ -31,6 +31,15 @@ Tambahkan nama di belakang alamat: `https://domainmu/?untuk=Budi`. Nama itu ikut
 
 Pesan, nama pengirim, dan tahun ada di `kartu.config.js`.
 
+## Di HP
+
+Kartu ini bisa dipasang seperti aplikasi dan tetap terbuka tanpa internet (kecuali saat mengambil hadiah):
+
+- **Android (Chrome):** gulir ke bawah, tekan **Pasang di layar utama**.
+- **iPhone (Safari):** tombol Bagikan, lalu **Tambah ke Layar Utama**.
+
+Kain terangkat saat disentuh, HP bergetar saat Opus diketuk (Android), dan salju tertiup saat HP dimiringkan di perangkat yang mengizinkannya tanpa bertanya. Ketajaman gambar turun otomatis di HP yang lambat supaya animasinya tetap lancar.
+
 ## Jalankan di komputer sendiri
 
 ```sh

@@ -1,7 +1,7 @@
 // Ingatan antar kunjungan: hiasan pohon, kado yang sudah dibuka, dan pilihan musik.
 
 const KEY = 'kartu-natal';
-const fresh = () => ({ balls: [], opened: false, music: false });
+const fresh = () => ({ balls: [], opened: false, music: false, name: '' });
 
 export function load() {
   try {
@@ -9,7 +9,7 @@ export function load() {
     const balls = Array.isArray(saved.balls)
       ? saved.balls.filter((b) => Number.isInteger(b?.x) && Number.isInteger(b?.y) && /^[RMWC]$/.test(b?.color))
       : [];
-    return { balls, opened: saved.opened === true, music: saved.music === true };
+    return { balls, opened: saved.opened === true, music: saved.music === true, name: typeof saved.name === 'string' ? saved.name : '' };
   } catch {
     return fresh();
   }

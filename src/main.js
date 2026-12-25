@@ -9,14 +9,22 @@ import { load, save } from './memory.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
+const controls = document.querySelector('.controls');
 const TICK = 1000 / 12;
 const MAX_BALLS = 24;
 const MAX_PIXELS = 4.2e6;
 
 /* ---------- Isi kartu ---------- */
 
-const invited = new URLSearchParams(location.search).get('untuk') ?? config.penerima ?? '';
-const recipient = invited.replace(/\s+/g, ' ').trim().slice(0, 24);
+const memory = load();
+const remember = () => save(memory);
+
+// Aplikasi yang dipasang selalu dibuka dari '/', jadi namanya diambil dari ingatan.
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const fromLink = new URLSearchParams(location.search).get('untuk');
+if (fromLink) memory.name = fromLink.slice(0, 60);
+const invited = fromLink ?? (installed ? memory.name : '') ?? '';
+const recipient = (invited || config.penerima || '').replace(/\s+/g, ' ').trim().slice(0, 24);
 
 $('judul').textContent = recipient ? `Selamat Natal, ${recipient}` : 'Selamat Natal';
 $('judul-pesan').textContent = recipient ? `Halo, ${recipient}` : `Natal ${config.tahun}`;
@@ -41,9 +49,11 @@ if (config.dompet) $('ambil').textContent = `Ambil hadiah di ${config.dompet}`;
 
 /* ---------- Keadaan ---------- */
 
-const memory = load();
-const remember = () => save(memory);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let insisted = false; // pengunjung menyalakan gerakan sendiri lewat tombol Salju
+const calm = () => reduced.matches && !insisted;
+const touch = matchMedia('(pointer: coarse)');
+const buzz = (pattern) => !calm() && navigator.vibrate?.(pattern);
 const music = createMusic();
 
 const live = {
@@ -57,6 +67,7 @@ const live = {
   giftAt: null,
   confetti: [],
   snowing: !reduced.matches,
+  wind: 0,
 };
 const pointer = { x: 0, y: 0, lift: 0, target: 0 };
 let dirty = true;
@@ -80,20 +91,42 @@ function cellFor(width) {
   return [count, width / count];
 }
 
+/** Ukuran layar yang tidak berubah saat bilah alamat browser HP muncul atau hilang. */
+const probe = document.createElement('div');
+probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:0';
+document.body.append(probe);
+function screenHeight(unit) {
+  probe.style.height = '100vh';
+  probe.style.height = `100${unit}`;
+  return probe.offsetHeight;
+}
+
+let quality = 1;
+function sizeCanvas() {
+  const width = root.clientWidth;
+  const height = windowRows * cell;
+  const density = Math.min(devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (width * height))) * quality;
+  canvas.width = Math.round(width * density);
+  canvas.height = Math.round(height * density);
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+}
+
 function measure() {
   const width = root.clientWidth;
   [cols, cell] = cellFor(width);
   root.style.setProperty('--cell', `${cell}px`);
   root.style.setProperty('--patch', patch);
   // Di layar yang sangat pendek, nama cukup muncul di label supaya tombol hadiah tetap terlihat.
-  const heroName = innerHeight / cell >= heroMinRows(cols, cell, true) ? recipient : '';
-  root.style.setProperty('--hero-rows', heroMinRows(cols, cell, Boolean(heroName)));
+  const clear = Math.ceil((controls.offsetTop + controls.offsetHeight + 10) / cell);
+  const heroName = screenHeight('svh') / cell >= heroMinRows(cols, cell, clear, true) ? recipient : '';
+  root.style.setProperty('--hero-rows', heroMinRows(cols, cell, clear, Boolean(heroName)));
   document.querySelectorAll('[data-band]').forEach((el) => el.style.setProperty('--rows', bandHeight(el.dataset.band)));
 
   const main = $('kartu');
   const height = main.offsetHeight;
-  const viewRows = Math.ceil(innerHeight / cell);
-  const signature = [width, height, heroName, Math.max(viewRows, windowRows / 1.5) | 0].join();
+  const viewRows = Math.ceil(Math.max(screenHeight('lvh'), innerHeight) / cell);
+  const signature = [width, height, heroName, clear, viewRows].join();
   if (signature === measured) return;
   measured = signature;
 
@@ -110,6 +143,7 @@ function measure() {
     {
       cols,
       cell,
+      clear,
       rows: totalRows,
       sections,
       bands: [...document.querySelectorAll('[data-band]')].map((el) => ({ ...at(el), name: el.dataset.band })),
@@ -122,12 +156,7 @@ function measure() {
 
   windowRows = Math.min(totalRows, Math.ceil(viewRows * 1.5) + 2);
   windowTop = -1;
-  const cssHeight = windowRows * cell;
-  const density = Math.min(devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (width * cssHeight)));
-  canvas.width = Math.round(width * density);
-  canvas.height = Math.round(cssHeight * density);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${cssHeight}px`;
+  sizeCanvas();
 
   const { x, y, size, height: tall } = scene.opus;
   Object.assign($('opus').style, {
@@ -137,7 +166,9 @@ function measure() {
     height: `${tall * cell}px`,
   });
   Object.assign($('ucapan').style, { left: `${(x + size / 2) * cell}px`, top: `${(y - 1) * cell}px` });
-  dirty = true;
+  // Mengubah ukuran kanvas mengosongkannya, jadi gambar ulang sebelum layar sempat berkedip.
+  followScroll();
+  draw();
 }
 
 /** Kanvas lebih tinggi dari layar dan hanya dipindah saat hampir habis, jadi gulirannya mulus. */
@@ -172,11 +203,31 @@ function draw() {
   });
 }
 
+/** Turunkan ketajaman kalau GPU tidak sanggup, supaya animasi tetap lancar di HP sederhana. */
+const pace = { idle: 16.7, busy: 16.7, samples: 0, drew: false };
+function keepPace(delta) {
+  if (delta > 250) return;
+  const kind = pace.drew ? 'busy' : 'idle';
+  pace[kind] += (delta - pace[kind]) * 0.08;
+  if (!pace.drew || ++pace.samples < 40) return;
+  // Layar biasa hampir tidak punya ruang untuk turun; layar HP yang rapat punya banyak.
+  const floor = Math.max(0.5, 0.8 / (devicePixelRatio || 1));
+  if (quality <= floor) return;
+  if (pace.busy > 26 && pace.busy > pace.idle * 1.4) {
+    quality = Math.max(floor, quality * 0.8);
+    pace.samples = 0;
+    pace.busy = pace.idle;
+    sizeCanvas();
+    dirty = true;
+  }
+}
+
 function advance() {
   live.beat = music.beat;
-  const giftMoving = live.giftAt !== null && live.tick - live.giftAt <= GIFT_TICKS + 32;
+  const giftMoving = live.giftAt !== null && live.tick - live.giftAt <= GIFT_TICKS + 40;
   if (!live.snowing && !giftMoving && !live.confetti.length && live.tick - live.jumpAt > 10 && revealed >= windowRows) return;
   live.tick++;
+  live.wind += tilt * 0.35;
   dirty = true;
   if (live.tick % 130 === 0) live.waveAt = live.tick;
   live.confetti = live.confetti.filter((c) => {
@@ -192,6 +243,7 @@ let lastTick = 0;
 let lastFrame = 0;
 function loop(now) {
   requestAnimationFrame(loop);
+  keepPace(now - lastFrame);
   const delta = Math.min(50, now - lastFrame);
   lastFrame = now;
   if (now - lastTick >= TICK) {
@@ -207,6 +259,7 @@ function loop(now) {
     dirty = true;
   }
   followScroll();
+  pace.drew = dirty;
   if (dirty) {
     dirty = false;
     draw();
@@ -215,25 +268,70 @@ function loop(now) {
 
 /* ---------- Sentuhan ---------- */
 
+function lookAt(x, y, slack) {
+  const eyeX = (scene.opus.x + scene.opus.size / 2) * cell;
+  const eyeY = (scene.opus.y + scene.opus.height / 2) * cell;
+  live.look = {
+    lookX: Math.sign(Math.trunc((x - eyeX) / slack)),
+    lookY: Math.sign(Math.trunc((y - eyeY) / slack)),
+  };
+}
+
 addEventListener(
   'pointermove',
   (event) => {
+    const moved = event.movementX || event.movementY;
+    if (calm() || event.pointerType !== 'mouse' || !moved) return;
     pointer.x = event.pageX;
     pointer.y = event.pageY;
-    const moved = event.movementX || event.movementY;
-    if (reduced.matches || event.pointerType !== 'mouse' || !moved) return;
     pointer.target = 1;
-    const eyeX = (scene.opus.x + scene.opus.size / 2) * cell;
-    const eyeY = (scene.opus.y + scene.opus.height / 2) * cell;
-    live.look = {
-      lookX: Math.sign(Math.trunc((event.pageX - eyeX) / 90)),
-      lookY: Math.sign(Math.trunc((event.pageY - eyeY) / 90)),
-    };
+    lookAt(event.pageX, event.pageY, 90);
     dirty = true;
   },
   { passive: true },
 );
 root.addEventListener('pointerleave', () => (pointer.target = 0));
+
+/* Jari mengangkat kain dan menarik pandangan Opus, juga sambil menggulir. */
+const follow = ({ touches: [finger] }) => {
+  if (calm() || !finger) return;
+  pointer.x = finger.pageX;
+  pointer.y = finger.pageY;
+  pointer.target = 1;
+  lookAt(finger.pageX, finger.pageY, 45);
+  dirty = true;
+};
+const release = ({ touches }) => {
+  if (touches.length) return;
+  pointer.target = 0;
+  live.look = { lookX: 0, lookY: 0 };
+};
+addEventListener('touchstart', follow, { passive: true });
+addEventListener('touchmove', follow, { passive: true });
+addEventListener('touchend', release, { passive: true });
+addEventListener('touchcancel', release, { passive: true });
+
+/* Miringkan HP: salju tertiup dan Opus ikut melirik. Hanya di perangkat yang tidak meminta izin. */
+let tilt = 0;
+addEventListener('deviceorientation', ({ beta, gamma }) => {
+  if (beta === null || gamma === null || calm()) return;
+  const angle = screen.orientation?.angle ?? 0;
+  const side = angle === 90 ? beta : angle === 270 ? -beta : gamma;
+  tilt = Math.abs(side) < 6 ? 0 : Math.max(-1, Math.min(1, side / 35));
+  if (!pointer.target) live.look = { lookX: Math.sign(tilt), lookY: 0 };
+});
+
+/* Di HP, tombol menyingkir saat menggulir turun supaya tidak menutupi QR. */
+let lastScroll = scrollY;
+addEventListener(
+  'scroll',
+  () => {
+    if (Math.abs(scrollY - lastScroll) < 8) return;
+    controls.classList.toggle('tucked', scrollY > lastScroll && scrollY > 80);
+    lastScroll = scrollY;
+  },
+  { passive: true },
+);
 
 const LINES = [
   'Ho ho ho! Aku Opus.',
@@ -245,7 +343,8 @@ const LINES = [
 let line = 0;
 let bubbleTimer;
 $('opus').addEventListener('click', () => {
-  if (!reduced.matches) live.jumpAt = live.tick;
+  if (!calm()) live.jumpAt = live.tick;
+  buzz(12);
   dirty = true;
   const bubble = $('ucapan');
   bubble.textContent = LINES[line++ % LINES.length];
@@ -279,6 +378,7 @@ function countBalls() {
 function hang(x, y) {
   if (live.balls.length >= MAX_BALLS) return;
   live.balls.push({ x, y, color: document.querySelector('[name=benang]:checked').value });
+  buzz(live.balls.length === STAR_AT ? [20, 40, 20, 40, 60] : 8);
   countBalls();
 }
 
@@ -326,8 +426,13 @@ function openGift() {
   if (live.opened) return;
   live.opened = memory.opened = true;
   remember();
-  if (!reduced.matches) {
-    live.giftAt = live.tick;
+  if (!calm()) {
+    const box = $('kado').getBoundingClientRect();
+    const hidden = box.top < 0 || box.bottom > innerHeight;
+    if (hidden) $('kado').scrollIntoView({ block: 'center' });
+    const pause = hidden ? 7 : 0;
+    live.giftAt = live.tick + pause;
+    buzz([10, 1150 + pause * TICK, 15, 40, 15]);
     const { x, y, size } = scene.qrBox;
     const colors = ['M', 'W', 'C', 'I', 'R'];
     live.confetti = Array.from({ length: 70 }, (_, i) => {
@@ -338,13 +443,11 @@ function openGift() {
         y,
         vx: Math.cos(angle) * force,
         vy: Math.sin(angle) * force,
-        wait: GIFT_TICKS,
+        wait: GIFT_TICKS + pause,
         life: 22 + Math.random() * 22,
         color: colors[i % colors.length],
       };
     });
-    const box = $('kado').getBoundingClientRect();
-    if (box.top < 0 || box.bottom > innerHeight) $('kado').scrollIntoView({ block: 'center' });
   }
   showGift();
   $('judul-hadiah').focus({ preventScroll: true });
@@ -366,9 +469,10 @@ $('bungkus').addEventListener('click', () => {
 $('simpan').addEventListener('click', async () => {
   try {
     const { saveCard } = await import('./card.js');
-    await saveCard(qr);
-    $('kabar').textContent = 'QR tersimpan sebagai qr-hadiah-natal.png.';
-  } catch {
+    const how = await saveCard(qr, touch.matches);
+    $('kabar').textContent = how === 'shared' ? 'QR sudah dibagikan atau disimpan.' : 'QR tersimpan sebagai qr-hadiah-natal.png.';
+  } catch (error) {
+    if (error.name === 'AbortError') return;
     $('kabar').textContent = 'QR belum bisa disimpan. Ambil tangkapan layar sebagai gantinya.';
   }
 });
@@ -405,10 +509,38 @@ function setSnow(on) {
   $('salju').setAttribute('aria-pressed', on);
   dirty = true;
 }
-$('salju').addEventListener('click', () => setSnow(!live.snowing));
-reduced.addEventListener('change', () => setSnow(!reduced.matches));
+$('salju').addEventListener('click', () => {
+  insisted = !live.snowing;
+  setSnow(insisted);
+});
+reduced.addEventListener('change', () => {
+  insisted = false;
+  setSnow(!reduced.matches);
+});
+
+/* ---------- Aplikasi ---------- */
+
+// Tab baru sering diblokir di browser bawaan WhatsApp atau Instagram dan di aplikasi terpasang.
+if (touch.matches || installed) $('ambil').removeAttribute('target');
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
+let installPrompt;
+addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  $('pasang').hidden = false;
+});
+$('pasang').addEventListener('click', async () => {
+  $('pasang').hidden = true;
+  await installPrompt?.prompt();
+});
 
 /* ---------- Mulai ---------- */
+
+remember();
 
 root.style.setProperty('--gift-rows', giftRows(patch));
 setSnow(live.snowing);

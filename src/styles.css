@@ -28,6 +28,7 @@
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -182,9 +183,11 @@ main {
     transform 160ms var(--ease);
 }
 
-.button:hover {
-  background: var(--cranberry-deep);
-  border-color: var(--cranberry-deep);
+@media (hover: hover) {
+  .button:hover {
+    background: var(--cranberry-deep);
+    border-color: var(--cranberry-deep);
+  }
 }
 
 .button:active,
@@ -198,8 +201,10 @@ main {
   color: var(--ink);
 }
 
-.button.quiet:hover {
-  background: var(--wool-shade);
+@media (hover: hover) {
+  .button.quiet:hover {
+    background: var(--wool-shade);
+  }
 }
 
 .button:disabled {
@@ -220,8 +225,10 @@ main {
   text-underline-offset: 4px;
 }
 
-.textual:hover {
-  color: var(--cranberry-deep);
+@media (hover: hover) {
+  .textual:hover {
+    color: var(--cranberry-deep);
+  }
 }
 
 .controls {
@@ -231,6 +238,16 @@ main {
   right: max(12px, env(safe-area-inset-right));
   display: flex;
   gap: 8px;
+}
+
+@media (max-width: 859px) {
+  .controls {
+    transition: transform 240ms var(--ease);
+  }
+
+  .controls.tucked:not(:focus-within) {
+    transform: translateY(calc(-100% - 24px - env(safe-area-inset-top)));
+  }
 }
 
 .tag {
@@ -262,8 +279,10 @@ main {
   stroke-linejoin: round;
 }
 
-.tag:hover {
-  background: var(--wool-shade);
+@media (hover: hover) {
+  .tag:hover {
+    background: var(--wool-shade);
+  }
 }
 
 .tag[aria-pressed='true'] {
@@ -271,8 +290,10 @@ main {
   color: #fff;
 }
 
-.tag[aria-pressed='true']:hover {
-  background: var(--cranberry-deep);
+@media (hover: hover) {
+  .tag[aria-pressed='true']:hover {
+    background: var(--cranberry-deep);
+  }
 }
 
 /* Pembuka */
@@ -467,8 +488,10 @@ main {
     var(--yarn);
 }
 
-.yarns label:hover {
-  background: var(--wool-shade);
+@media (hover: hover) {
+  .yarns label:hover {
+    background: var(--wool-shade);
+  }
 }
 
 .yarns label:has(:checked) {
@@ -498,6 +521,10 @@ footer {
   font-size: 1rem;
   text-align: center;
   text-wrap: balance;
+}
+
+.hem .button {
+  margin-top: 20px;
 }
 
 .noscript {
@@ -530,6 +557,11 @@ footer {
 
   .label {
     padding-inline: 28px;
+  }
+
+  .actions .button {
+    flex: 1 1 auto;
+    padding-inline: 14px;
   }
 }
 

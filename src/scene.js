@@ -16,10 +16,9 @@ const JUMP = [2, 5, 7, 8, 8, 7, 5, 2, 0];
 const oneLine = (cols) => cols >= 104;
 /** Hamparan salju harus cukup tinggi untuk tombol di bawah kaki Opus. */
 const groundRows = (cell) => Math.max(12, Math.ceil(108 / cell));
-/** Baris yang harus kosong di atas judul supaya tidak tertutup tombol musik dan salju. */
-const clearRows = (cell) => Math.ceil(66 / cell);
-export const heroMinRows = (cols, cell, named) =>
-  clearRows(cell) + (oneLine(cols) ? 13 : 29) + (named ? NAME_ROWS : 0) + (oneLine(cols) ? 15 : 30) + 2 + groundRows(cell);
+/** `clear` = baris kosong di atas judul supaya tidak tertutup tombol musik dan salju. */
+export const heroMinRows = (cols, cell, clear, named) =>
+  clear + (oneLine(cols) ? 13 : 29) + (named ? NAME_ROWS : 0) + (oneLine(cols) ? 15 : 30) + 2 + groundRows(cell);
 export const giftRows = (patch) => patch + GIFT_HEADROOM;
 
 const FABRIC = {
@@ -55,6 +54,7 @@ function weave(grid, y, rows, name) {
  * @param {number} layout.cols
  * @param {number} layout.cell ukuran satu jahitan dalam piksel CSS
  * @param {number} layout.rows
+ * @param {number} layout.clear baris kosong di atas judul
  * @param {{y:number, rows:number, fabric:string}[]} layout.sections
  * @param {{y:number, name:string}[]} layout.bands
  * @param {{x:number, y:number, rows:number}} layout.tree
@@ -63,7 +63,7 @@ function weave(grid, y, rows, name) {
  * @param {boolean[][]} qr
  */
 export function createScene(layout, name, qr) {
-  const { cols, cell, rows, sections, bands, tree, gift } = layout;
+  const { cols, cell, clear, rows, sections, bands, tree, gift } = layout;
   const cloth = new Grid(cols, rows);
   const patch = qr.length + 8;
 
@@ -78,7 +78,6 @@ export function createScene(layout, name, qr) {
   const names = name ? [`UNTUK ${name}`, name].map((t) => lettering(t)) : [];
   const nameArt = names.find((art) => art && art[0].length <= cols - 6);
   const nameRows = nameArt ? NAME_ROWS : 0;
-  const clear = clearRows(cell);
   const space = ground - titleRows - nameRows;
   const scale = Math.max(1, Math.min(3, Math.floor((space - clear - 4) / OPUS.height), Math.floor((cols * 0.9) / OPUS.width)));
   const top = Math.max(clear, Math.round((space - OPUS.height * scale) * 0.45));
@@ -141,7 +140,7 @@ export function createScene(layout, name, qr) {
 
   /** Gambar ulang bagian kain yang terlihat. */
   function compose(from, visibleRows, live) {
-    const { tick, beat, look, jumpAt, waveAt, balls, giftAt, opened, confetti, snowing } = live;
+    const { tick, beat, look, jumpAt, waveAt, balls, giftAt, confetti, snowing, wind } = live;
     const start = from * cols;
     const frame = new Grid(cols, visibleRows, cloth.data.slice(start, start + visibleRows * cols), from);
     const sees = (y, h) => y < from + visibleRows && y + h > from;
@@ -152,7 +151,8 @@ export function createScene(layout, name, qr) {
     if (sees(0, heroRows)) {
       for (const f of flakes) {
         const y = Math.floor((f.y + tick * f.speed) % heroRows);
-        const x = Math.floor(f.x + Math.sin(tick * 0.05 + f.sway) * 2 + cols) % cols;
+        let x = Math.floor(f.x + Math.sin(tick * 0.05 + f.sway) * 2 + wind * (0.6 + f.speed));
+        x = ((x % cols) + cols) % cols;
         const under = frame.get(x, y);
         if ((under === YARN.P || under === YARN.p) && !hidesName(x, y)) frame.set(x, y, f.yarn);
       }
@@ -183,6 +183,8 @@ export function createScene(layout, name, qr) {
     if (sees(gift.y, patch + GIFT_HEADROOM)) {
       const age = giftAt === null ? Infinity : tick - giftAt;
       const { x, y, size } = qrBox;
+      // Umur negatif berarti kado masih menunggu layar selesai bergulir.
+      const opened = live.opened && age >= 0;
       const bowTop = y + Math.round(size * 0.44) - 16;
       const unraveling = opened && age < UNRAVEL;
       const knitting = opened && age >= UNRAVEL && age < UNRAVEL + KNIT;

@@ -33,8 +33,9 @@ void main(){
 
   // Baris yang digeser membentuk huruf V, jadi jahitan saling mengunci tanpa celah.
   float edge = abs(fract(p.x) - 0.5) * 2.0;
-  float y = p.y + mix(0.62, 0.26, flatness) * (edge - 0.5);
-  vec2 id = vec2(floor(p.x), floor(y));
+  float y = p.y + 0.62 * (edge - 0.5);
+  // Modul QR memakai kotak lurus; bentuk V-nya hanya tersisa sebagai bayangan.
+  vec2 id = vec2(floor(p.x), floor(mix(y, p.y, flatness)));
   float along = fract(y);
 
   vec4 yarn = texture2D(u_cells, (id + 0.5) / u_grid);
@@ -48,7 +49,6 @@ void main(){
   shade += 0.035 * side * body;
   shade += 0.045 * sin((along * 2.2 + across * 0.55) * 9.0) * body;
 
-  // QR harus terbaca kamera: jahitannya tetap ada, bayangannya jauh lebih tipis.
   shade = mix(shade, 0.8 + 0.2 * shade, flatness);
 
   vec2 world = vec2(id.x, id.y + u_row0);
