@@ -13,15 +13,17 @@ QR memakai domain produksi Vercel secara otomatis. Kalau nanti memakai domain se
 
 QR selalu mengarah ke `https://domainmu/hadiah`, dan alamat itu meneruskan orang ke link hadiahmu. Isi linknya di salah satu tempat ini, lalu deploy ulang:
 
-- `linkHadiah` di `kartu.config.js`, atau
-- environment variable `GIFT_URL` di Vercel (menang atas file, dan tidak terlihat di repo).
+- environment variable `GIFT_URL` di Vercel. Ini pilihan yang disarankan, karena link tidak terlihat di repo publik.
+- `linkHadiah` di `kartu.config.js`, kalau repo-nya privat.
+
+Kalau keduanya diisi, `GIFT_URL` yang dipakai.
 
 Link bisa diganti kapan saja tanpa mengganti QR. Selama link masih kosong, QR membuka kartu dan memberi tahu bahwa hadiahnya belum diisi.
 
 Hal yang perlu diingat:
 
 - Siapa pun yang punya QR bisa membuka link hadiahnya. Batasi jumlah penerima dan nominalnya di aplikasi dompetmu.
-- Pakai link **memberi** uang, misalnya DANA Kaget. QRIS biasa adalah kode untuk **menerima** pembayaran.
+- Pakai link **memberi** uang, misalnya GoPay Hadiah atau DANA Kaget. QRIS biasa adalah kode untuk **menerima** pembayaran.
 
 ## Kirim ke orang tertentu
 

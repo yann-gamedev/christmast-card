@@ -34,9 +34,10 @@ const patch = qr.length + 8;
 
 $('kado').setAttribute('role', 'img');
 $('cara').textContent = __GIFT_READY__
-  ? 'Pindai QR ini dengan kamera HP. Kalau kamu sudah membukanya di HP, langsung tekan tombol di bawah.'
+  ? `Pindai QR ini dengan kamera HP${config.dompet ? `, lalu lanjutkan di ${config.dompet}` : ''}. Kalau kamu sudah membukanya di HP, langsung tekan tombol di bawah.`
   : 'QR-nya sudah jadi, tapi isinya belum dimasukkan. Simpan dulu, lalu pindai lagi nanti. QR ini tidak akan berubah.';
 $('ambil').hidden = !__GIFT_READY__;
+if (config.dompet) $('ambil').textContent = `Ambil hadiah di ${config.dompet}`;
 
 /* ---------- Keadaan ---------- */
 

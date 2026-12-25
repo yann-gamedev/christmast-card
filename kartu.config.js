@@ -1,8 +1,12 @@
 // Semua yang perlu kamu ganti ada di file ini.
 export default {
-  // Link hadiah digital, misalnya DANA Kaget. Harus berupa link https.
-  // Boleh juga dikosongkan di sini dan diisi lewat environment variable GIFT_URL di Vercel.
+  // Link hadiah digital, misalnya GoPay Hadiah. Harus berupa link https.
+  // Kalau repo ini publik, biarkan kosong dan isi environment variable GIFT_URL di Vercel,
+  // supaya hadiahmu tidak diambil orang yang kebetulan membaca kode ini.
   linkHadiah: '',
+
+  // Nama aplikasi dompetnya, muncul di tombol dan petunjuk. Boleh dikosongkan.
+  dompet: 'GoPay',
 
   // Namamu, muncul sebagai tanda tangan di label. Kosongkan kalau tidak perlu.
   pengirim: '',
