@@ -1,0 +1,419 @@
+import config from '../kartu.config.js';
+import { YARN } from './grid.js';
+import { bandHeight, TREE, TREE_ROWS } from './patterns.js';
+import { createScene, giftRows, heroMinRows, GIFT_TICKS, STAR_AT } from './scene.js';
+import { createKnitter } from './knit.js';
+import { createMusic } from './music.js';
+import { qrMatrix } from './qr.js';
+import { load, save } from './memory.js';
+
+const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+const TICK = 1000 / 12;
+const MAX_BALLS = 24;
+const MAX_PIXELS = 4.2e6;
+
+/* ---------- Isi kartu ---------- */
+
+const invited = new URLSearchParams(location.search).get('untuk') ?? config.penerima ?? '';
+const recipient = invited.replace(/\s+/g, ' ').trim().slice(0, 24);
+
+$('judul').textContent = recipient ? `Selamat Natal, ${recipient}` : 'Selamat Natal';
+$('judul-pesan').textContent = recipient ? `Halo, ${recipient}` : `Natal ${config.tahun}`;
+$('pesan').replaceChildren(
+  ...config.pesan.map((text) => Object.assign(document.createElement('p'), { textContent: text })),
+);
+if (config.pengirim) {
+  $('pengirim').textContent = `Salam hangat, ${config.pengirim}`;
+  $('pengirim').hidden = false;
+}
+
+const giftAddress = `${__SITE_URL__ || location.origin}/hadiah`;
+const qr = qrMatrix(giftAddress);
+const patch = qr.length + 8;
+
+$('kado').setAttribute('role', 'img');
+$('cara').textContent = __GIFT_READY__
+  ? 'Pindai QR ini dengan kamera HP. Kalau kamu sudah membukanya di HP, langsung tekan tombol di bawah.'
+  : 'QR-nya sudah jadi, tapi isinya belum dimasukkan. Simpan dulu, lalu pindai lagi nanti. QR ini tidak akan berubah.';
+$('ambil').hidden = !__GIFT_READY__;
+
+/* ---------- Keadaan ---------- */
+
+const memory = load();
+const remember = () => save(memory);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const music = createMusic();
+
+const live = {
+  tick: 0,
+  beat: -1,
+  look: { lookX: 0, lookY: 0 },
+  jumpAt: -100,
+  waveAt: 26,
+  balls: memory.balls,
+  opened: memory.opened,
+  giftAt: null,
+  confetti: [],
+  snowing: !reduced.matches,
+};
+const pointer = { x: 0, y: 0, lift: 0, target: 0 };
+let dirty = true;
+
+/* ---------- Kain ---------- */
+
+const canvas = $('kain');
+const knit = createKnitter(canvas);
+let scene;
+let cell = 6;
+let cols = 0;
+let totalRows = 0;
+let windowRows = 0;
+let windowTop = -1;
+let measured = '';
+let revealed = reduced.matches ? Infinity : 0;
+
+function cellFor(width) {
+  const ideal = width < 600 ? 6 : Math.min(12, 6 + (width - 600) / 140);
+  const count = Math.min(150, Math.max(60, Math.round(width / ideal)));
+  return [count, width / count];
+}
+
+function measure() {
+  const width = root.clientWidth;
+  [cols, cell] = cellFor(width);
+  root.style.setProperty('--cell', `${cell}px`);
+  root.style.setProperty('--patch', patch);
+  // Di layar yang sangat pendek, nama cukup muncul di label supaya tombol hadiah tetap terlihat.
+  const heroName = innerHeight / cell >= heroMinRows(cols, cell, true) ? recipient : '';
+  root.style.setProperty('--hero-rows', heroMinRows(cols, cell, Boolean(heroName)));
+  document.querySelectorAll('[data-band]').forEach((el) => el.style.setProperty('--rows', bandHeight(el.dataset.band)));
+
+  const main = $('kartu');
+  const height = main.offsetHeight;
+  const viewRows = Math.ceil(innerHeight / cell);
+  const signature = [width, height, heroName, Math.max(viewRows, windowRows / 1.5) | 0].join();
+  if (signature === measured) return;
+  measured = signature;
+
+  const origin = main.getBoundingClientRect();
+  const at = (el) => {
+    const box = el.getBoundingClientRect();
+    const y = Math.round((box.top - origin.top) / cell);
+    return { x: Math.round(box.left / cell), y, rows: Math.round((box.bottom - origin.top) / cell) - y };
+  };
+  totalRows = Math.ceil(height / cell);
+  const sections = [...document.querySelectorAll('[data-fabric]')].map((el) => ({ ...at(el), fabric: el.dataset.fabric }));
+  sections.at(-1).rows = totalRows - sections.at(-1).y;
+  scene = createScene(
+    {
+      cols,
+      cell,
+      rows: totalRows,
+      sections,
+      bands: [...document.querySelectorAll('[data-band]')].map((el) => ({ ...at(el), name: el.dataset.band })),
+      tree: at($('pohon')),
+      gift: at($('kado')),
+    },
+    heroName,
+    qr,
+  );
+
+  windowRows = Math.min(totalRows, Math.ceil(viewRows * 1.5) + 2);
+  windowTop = -1;
+  const cssHeight = windowRows * cell;
+  const density = Math.min(devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (width * cssHeight)));
+  canvas.width = Math.round(width * density);
+  canvas.height = Math.round(cssHeight * density);
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${cssHeight}px`;
+
+  const { x, y, size, height: tall } = scene.opus;
+  Object.assign($('opus').style, {
+    left: `${x * cell}px`,
+    top: `${y * cell}px`,
+    width: `${size * cell}px`,
+    height: `${tall * cell}px`,
+  });
+  Object.assign($('ucapan').style, { left: `${(x + size / 2) * cell}px`, top: `${(y - 1) * cell}px` });
+  dirty = true;
+}
+
+/** Kanvas lebih tinggi dari layar dan hanya dipindah saat hampir habis, jadi gulirannya mulus. */
+function followScroll() {
+  const viewTop = Math.floor(scrollY / cell);
+  const viewRows = Math.ceil(innerHeight / cell);
+  const covered = windowTop >= 0 && viewTop >= windowTop && viewTop + viewRows <= windowTop + windowRows;
+  if (covered) return;
+  const slack = Math.floor((windowRows - viewRows) / 2);
+  const next = Math.max(0, Math.min(totalRows - windowRows, viewTop - slack));
+  if (next === windowTop) return;
+  windowTop = next;
+  canvas.style.transform = `translate3d(0, ${windowTop * cell}px, 0)`;
+  dirty = true;
+}
+
+function draw() {
+  const { frame, flat } = scene.compose(windowTop, windowRows, live);
+  const viewTop = Math.floor(scrollY / cell);
+  if (revealed < windowRows) {
+    // Baris yang belum dirajut masih kosong; baris terdepan memakai benang marigold.
+    const edge = viewTop + revealed;
+    for (let y = Math.max(edge, windowTop); y < windowTop + windowRows; y++)
+      for (let x = 0; x < cols; x++) frame.set(x, y, 0);
+    for (let x = 0; x < cols; x++) if ((x + live.tick) % 3) frame.set(x, edge, YARN.M);
+  }
+  knit({
+    grid: frame,
+    cell: canvas.width / cols,
+    pointer: [pointer.x / cell, pointer.y / cell - windowTop, pointer.lift],
+    flat: flat ?? undefined,
+  });
+}
+
+function advance() {
+  live.beat = music.beat;
+  const giftMoving = live.giftAt !== null && live.tick - live.giftAt <= GIFT_TICKS + 32;
+  if (!live.snowing && !giftMoving && !live.confetti.length && live.tick - live.jumpAt > 10 && revealed >= windowRows) return;
+  live.tick++;
+  dirty = true;
+  if (live.tick % 130 === 0) live.waveAt = live.tick;
+  live.confetti = live.confetti.filter((c) => {
+    if (c.wait-- > 0) return true;
+    c.x += c.vx;
+    c.y += c.vy;
+    c.vy += 0.14;
+    return c.life-- > 0;
+  });
+}
+
+let lastTick = 0;
+let lastFrame = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const delta = Math.min(50, now - lastFrame);
+  lastFrame = now;
+  if (now - lastTick >= TICK) {
+    lastTick = now - lastTick > TICK * 4 ? now : lastTick + TICK;
+    advance();
+  }
+  if (revealed < windowRows) {
+    revealed += (innerHeight / cell / 1500) * delta;
+    dirty = true;
+  }
+  if (Math.abs(pointer.target - pointer.lift) > 0.01) {
+    pointer.lift += (pointer.target - pointer.lift) * Math.min(1, delta / 90);
+    dirty = true;
+  }
+  followScroll();
+  if (dirty) {
+    dirty = false;
+    draw();
+  }
+}
+
+/* ---------- Sentuhan ---------- */
+
+addEventListener(
+  'pointermove',
+  (event) => {
+    pointer.x = event.pageX;
+    pointer.y = event.pageY;
+    const moved = event.movementX || event.movementY;
+    if (reduced.matches || event.pointerType !== 'mouse' || !moved) return;
+    pointer.target = 1;
+    const eyeX = (scene.opus.x + scene.opus.size / 2) * cell;
+    const eyeY = (scene.opus.y + scene.opus.height / 2) * cell;
+    live.look = {
+      lookX: Math.sign(Math.trunc((event.pageX - eyeX) / 90)),
+      lookY: Math.sign(Math.trunc((event.pageY - eyeY) / 90)),
+    };
+    dirty = true;
+  },
+  { passive: true },
+);
+root.addEventListener('pointerleave', () => (pointer.target = 0));
+
+const LINES = [
+  'Ho ho ho! Aku Opus.',
+  'Topi ini kurajut sendiri.',
+  'Sudah minum cokelat hangat hari ini?',
+  'Hadiahnya ada di bawah, jangan lupa ya.',
+  'Hihi, geli!',
+];
+let line = 0;
+let bubbleTimer;
+$('opus').addEventListener('click', () => {
+  if (!reduced.matches) live.jumpAt = live.tick;
+  dirty = true;
+  const bubble = $('ucapan');
+  bubble.textContent = LINES[line++ % LINES.length];
+  bubble.classList.add('show');
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(() => bubble.classList.remove('show'), 3500);
+});
+
+/* ---------- Pohon ---------- */
+
+const halfAt = (y) => TREE_ROWS[y - TREE.top] ?? 0;
+const fits = (x, y) => Math.abs(x - 21) <= halfAt(y) - 2 && y > TREE.top + 3 && y < TREE.top + TREE_ROWS.length - 2;
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function countBalls() {
+  const n = live.balls.length;
+  $('hitung').textContent =
+    n === 0
+      ? `Gantung ${STAR_AT} bola untuk menyalakan bintangnya.`
+      : n < STAR_AT
+        ? `${n} bola tergantung, ${STAR_AT - n} lagi sampai bintangnya menyala.`
+        : n < MAX_BALLS
+          ? `${n} bola tergantung. Bintangnya menyala!`
+          : `${n} bola tergantung. Pohonnya sudah penuh.`;
+  $('gantung').disabled = n >= MAX_BALLS;
+  $('lepas').disabled = n === 0;
+  remember();
+  dirty = true;
+}
+
+function hang(x, y) {
+  if (live.balls.length >= MAX_BALLS) return;
+  live.balls.push({ x, y, color: document.querySelector('[name=benang]:checked').value });
+  countBalls();
+}
+
+$('pohon').addEventListener('click', (event) => {
+  const box = event.currentTarget.getBoundingClientRect();
+  const spot = { x: Math.floor((event.clientX - box.left) / cell), y: Math.floor((event.clientY - box.top) / cell) };
+  const near = live.balls.findIndex((b) => distance(b, spot) < 3.5);
+  if (near >= 0) {
+    live.balls.splice(near, 1);
+    countBalls();
+  } else if (fits(spot.x, spot.y)) hang(spot.x, spot.y);
+});
+
+$('gantung').addEventListener('click', () => {
+  const spots = [];
+  for (let y = TREE.top; y < TREE.top + TREE_ROWS.length; y++) for (let x = 0; x < TREE.width; x++) if (fits(x, y)) spots.push({ x, y });
+  // Cari jarak terlonggar yang masih punya tempat, supaya bola tersebar rata.
+  for (let gap = 8; gap >= 0; gap--) {
+    const free = spots.filter((s) => live.balls.every((b) => distance(b, s) >= gap));
+    if (!free.length) continue;
+    const { x, y } = free[Math.floor(Math.random() * free.length)];
+    hang(x, y);
+    return;
+  }
+});
+
+$('lepas').addEventListener('click', () => {
+  live.balls.length = 0;
+  countBalls();
+  $('gantung').focus();
+});
+
+/* ---------- Hadiah ---------- */
+
+function showGift() {
+  $('tertutup').hidden = live.opened;
+  $('terbuka').hidden = !live.opened;
+  $('judul-hadiah').textContent = live.opened ? 'Ini hadiahmu' : 'Ada hadiah untukmu';
+  $('kado').classList.toggle('closed', !live.opened);
+  $('kado').setAttribute('aria-label', live.opened ? `Kode QR menuju ${giftAddress}` : 'Kado rajut merah dengan pita kuning, Opus berdiri di atasnya');
+  dirty = true;
+}
+
+function openGift() {
+  if (live.opened) return;
+  live.opened = memory.opened = true;
+  remember();
+  if (!reduced.matches) {
+    live.giftAt = live.tick;
+    const { x, y, size } = scene.qrBox;
+    const colors = ['M', 'W', 'C', 'I', 'R'];
+    live.confetti = Array.from({ length: 70 }, (_, i) => {
+      const angle = -Math.PI * (0.15 + 0.7 * Math.random());
+      const force = 1 + Math.random() * 2.4;
+      return {
+        x: x + size / 2,
+        y,
+        vx: Math.cos(angle) * force,
+        vy: Math.sin(angle) * force,
+        wait: GIFT_TICKS,
+        life: 22 + Math.random() * 22,
+        color: colors[i % colors.length],
+      };
+    });
+    const box = $('kado').getBoundingClientRect();
+    if (box.top < 0 || box.bottom > innerHeight) $('kado').scrollIntoView({ block: 'center' });
+  }
+  showGift();
+  $('judul-hadiah').focus({ preventScroll: true });
+}
+
+$('buka').addEventListener('click', openGift);
+$('kado').addEventListener('click', openGift);
+
+$('bungkus').addEventListener('click', () => {
+  live.opened = memory.opened = false;
+  live.giftAt = null;
+  live.confetti = [];
+  $('kabar').textContent = '';
+  remember();
+  showGift();
+  $('buka').focus({ preventScroll: true });
+});
+
+$('simpan').addEventListener('click', async () => {
+  try {
+    const { saveCard } = await import('./card.js');
+    await saveCard(qr);
+    $('kabar').textContent = 'QR tersimpan sebagai qr-hadiah-natal.png.';
+  } catch {
+    $('kabar').textContent = 'QR belum bisa disimpan. Ambil tangkapan layar sebagai gantinya.';
+  }
+});
+
+/* ---------- Musik dan salju ---------- */
+
+function showMusic() {
+  $('musik').setAttribute('aria-pressed', music.playing);
+}
+
+$('musik').addEventListener('click', () => {
+  if (music.playing) music.stop();
+  else music.start();
+  memory.music = music.playing;
+  remember();
+  showMusic();
+});
+
+if (memory.music) {
+  // Browser baru mengizinkan suara setelah sentuhan pertama.
+  addEventListener(
+    'click',
+    (event) => {
+      if (event.target.closest('#musik') || music.playing) return;
+      music.start();
+      showMusic();
+    },
+    { once: true },
+  );
+}
+
+function setSnow(on) {
+  live.snowing = on;
+  $('salju').setAttribute('aria-pressed', on);
+  dirty = true;
+}
+$('salju').addEventListener('click', () => setSnow(!live.snowing));
+reduced.addEventListener('change', () => setSnow(!reduced.matches));
+
+/* ---------- Mulai ---------- */
+
+root.style.setProperty('--gift-rows', giftRows(patch));
+setSnow(live.snowing);
+countBalls();
+showGift();
+measure();
+new ResizeObserver(measure).observe($('kartu'));
+addEventListener('resize', measure);
+requestAnimationFrame(loop);

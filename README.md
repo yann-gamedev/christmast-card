@@ -1,0 +1,45 @@
+# Kartu Natal rajutan
+
+Kartu ucapan Natal yang seluruhnya dirajut di satu grid: huruf, salju, pohon, Opus bertopi Natal, dan QR hadiahnya. Satu modul QR sama dengan satu jahitan.
+
+## Terbitkan di Vercel
+
+1. Buka [vercel.com/new](https://vercel.com/new), pilih repo ini, lalu tekan **Deploy**. Tidak ada pengaturan build yang perlu diubah.
+2. Buka situsnya, buka kadonya, lalu tekan **Simpan QR**. Gambar yang tersimpan siap dibagikan atau dicetak.
+
+QR memakai domain produksi Vercel secara otomatis. Kalau nanti memakai domain sendiri, pasang domainnya **sebelum** menyimpan dan mencetak QR, atau isi `alamatSitus` di `kartu.config.js`.
+
+## Masukkan hadiahnya
+
+QR selalu mengarah ke `https://domainmu/hadiah`, dan alamat itu meneruskan orang ke link hadiahmu. Isi linknya di salah satu tempat ini, lalu deploy ulang:
+
+- `linkHadiah` di `kartu.config.js`, atau
+- environment variable `GIFT_URL` di Vercel (menang atas file, dan tidak terlihat di repo).
+
+Link bisa diganti kapan saja tanpa mengganti QR. Selama link masih kosong, QR membuka kartu dan memberi tahu bahwa hadiahnya belum diisi.
+
+Hal yang perlu diingat:
+
+- Siapa pun yang punya QR bisa membuka link hadiahnya. Batasi jumlah penerima dan nominalnya di aplikasi dompetmu.
+- Pakai link **memberi** uang, misalnya DANA Kaget. QRIS biasa adalah kode untuk **menerima** pembayaran.
+
+## Kirim ke orang tertentu
+
+Tambahkan nama di belakang alamat: `https://domainmu/?untuk=Budi`. Nama itu ikut dirajut di halaman depan.
+
+Pesan, nama pengirim, dan tahun ada di `kartu.config.js`.
+
+## Jalankan di komputer sendiri
+
+```sh
+npm install
+npm run dev
+npm test
+```
+
+| Berkas | Isi |
+| --- | --- |
+| `src/patterns.js` | Semua pola rajut, termasuk Opus |
+| `src/scene.js` | Susunan kain dan animasinya |
+| `src/knit.js` | Shader yang mengubah piksel menjadi jahitan |
+| `api/hadiah.js` | Pengalihan dari QR ke link hadiah |

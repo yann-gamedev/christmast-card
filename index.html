@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Selamat Natal dari Opus</title>
+    <meta name="description" content="Kartu Natal rajutan, lengkap dengan Opus bertopi Natal dan satu hadiah untuk dibuka." />
+    <meta name="theme-color" content="#0c2f2a" />
+    <meta name="robots" content="noindex" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Selamat Natal! Ada hadiah untukmu" />
+    <meta property="og:description" content="Kartu Natal rajutan dari Opus. Buka kadonya di dalam." />
+    <meta property="og:image" content="%SITE%/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="cloth" aria-hidden="true"><canvas id="kain"></canvas></div>
+
+    <header class="controls">
+      <button type="button" class="tag" id="musik" aria-pressed="false">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15V4l9-1.8V13M7 15a2.5 2.5 0 1 1-2.5-2.5A2.5 2.5 0 0 1 7 15Zm9-2a2.5 2.5 0 1 1-2.5-2.5A2.5 2.5 0 0 1 16 13Z" /></svg>
+        Musik
+      </button>
+      <button type="button" class="tag" id="salju" aria-pressed="true">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v16M3 6l14 8M17 6 3 14M8 3.5l2 2 2-2M8 16.5l2-2 2 2" /></svg>
+        Salju
+      </button>
+    </header>
+
+    <main id="kartu">
+      <section class="hero" data-fabric="malam" aria-labelledby="judul">
+        <h1 id="judul" class="sr-only">Selamat Natal</h1>
+        <button type="button" id="opus" class="opus" aria-label="Sapa Opus, maskot bertopi Natal"></button>
+        <p id="ucapan" class="bubble" role="status"></p>
+        <a class="button hero-cta" href="#hadiah">Lihat hadiahnya</a>
+      </section>
+
+      <div class="band" data-band="opus"></div>
+
+      <section class="pesan" data-fabric="cranberry" aria-labelledby="judul-pesan">
+        <article class="label label-wide">
+          <h2 id="judul-pesan"></h2>
+          <div id="pesan"></div>
+          <p id="pengirim" class="sign" hidden></p>
+          <div class="care">
+            <h3>Petunjuk perawatan Natal</h3>
+            <ul>
+              <li>
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 9l3 17h20l3-17M3 9c3 3 5 3 8 0 3 3 7 3 10 0 3 3 5 3 8 0" /></svg>
+                Rendam dalam cokelat hangat
+              </li>
+              <li>
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 25h24l-3-12a4 4 0 0 0-4-3H10M4 25c0-6 4-9 10-9h11" /></svg>
+                Hangatkan dengan pelukan
+              </li>
+              <li>
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5 29 27H3ZM5 5l22 24M27 5 5 29" /></svg>
+                Jangan dirayakan sendirian
+              </li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <div class="band" data-band="bintang"></div>
+
+      <section class="split" data-fabric="es" aria-labelledby="judul-pohon">
+        <div class="art art-tree" id="pohon" data-art="tree"></div>
+        <div class="label">
+          <h2 id="judul-pohon">Hias pohonnya bareng Opus</h2>
+          <p>Pilih warna benang, lalu ketuk pohon untuk menggantung bola. Ketuk bolanya lagi untuk melepas.</p>
+          <fieldset class="yarns">
+            <legend>Warna benang</legend>
+            <label><input type="radio" name="benang" value="R" checked /><span style="--yarn: #c22b35"></span>Merah</label>
+            <label><input type="radio" name="benang" value="M" /><span style="--yarn: #f2b84b"></span>Kuning</label>
+            <label><input type="radio" name="benang" value="W" /><span style="--yarn: #f7f2e8"></span>Putih</label>
+            <label><input type="radio" name="benang" value="C" /><span style="--yarn: #d97757"></span>Clay</label>
+          </fieldset>
+          <p id="hitung" class="status" role="status"></p>
+          <div class="actions">
+            <button type="button" class="button" id="gantung">Gantung satu</button>
+            <button type="button" class="button quiet" id="lepas">Lepas semua</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="band" data-band="hutan"></div>
+
+      <section class="split split-flip" id="hadiah" data-fabric="pinus" aria-labelledby="judul-hadiah">
+        <div class="art art-gift" id="kado" data-art="gift"></div>
+        <div class="label">
+          <h2 id="judul-hadiah" tabindex="-1">Ada hadiah untukmu</h2>
+          <div id="tertutup">
+            <p>Opus membungkusnya dengan satu gulung benang. Buka, dan benangnya akan dirajut ulang jadi QR.</p>
+            <div class="actions"><button type="button" class="button" id="buka">Buka hadiah</button></div>
+          </div>
+          <div id="terbuka" hidden>
+            <p id="cara"></p>
+            <div class="actions">
+              <a class="button" id="ambil" href="/hadiah" target="_blank" rel="noopener">Ambil hadiah</a>
+              <button type="button" class="button quiet" id="simpan">Simpan QR</button>
+            </div>
+            <p id="kabar" class="status" role="status"></p>
+            <button type="button" class="textual" id="bungkus">Bungkus lagi</button>
+          </div>
+        </div>
+      </section>
+
+      <footer data-fabric="rib">
+        <p class="label hem">Dirajut jahitan demi jahitan bersama Claude. Kartu pribadi, bukan halaman resmi Anthropic.</p>
+      </footer>
+    </main>
+    <noscript><p class="label noscript">Selamat Natal! Aktifkan JavaScript untuk melihat kartunya, atau <a href="/hadiah">langsung ambil hadiahnya</a>.</p></noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
