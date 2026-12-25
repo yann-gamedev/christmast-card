@@ -11,6 +11,21 @@ const GIFT_HEADROOM = 23;
 const NAME_ROWS = 10;
 const UNRAVEL = 14;
 const KNIT = 24;
+/* Animasi masuk, dalam detik: Opus menuruni ritsleting, sweater terbuka, hurufnya jatuh. */
+const RIDE = [0.3, 1.75];
+const PART = [1.55, 2.4];
+const DROP = 1.7;
+export const LANDING = RIDE[1];
+export const INTRO_SECONDS = 3.5;
+
+const clamp = (v) => Math.max(0, Math.min(1, v));
+const glide = (t) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
+const settle = (t) => {
+  if (t < 0.55) return (t / 0.55) ** 2;
+  if (t < 0.82) return 1 - 0.14 * (1 - ((t - 0.685) / 0.135) ** 2);
+  return 1 - 0.04 * (1 - ((t - 0.91) / 0.09) ** 2);
+};
+
 const JUMP = [2, 5, 7, 8, 8, 7, 5, 2, 0];
 
 const oneLine = (cols) => cols >= 104;
@@ -102,14 +117,18 @@ export function createScene(layout, name, qr) {
     drawHouse(cloth, left, Math.max(...Array.from({ length: 18 }, (_, i) => hill(left + i))));
   }
 
-  const center = (art, y, options) => cloth.sprite(art, Math.round((cols - art[0].length) / 2), y, options);
+  const letters = [];
   title.forEach((art, i) => {
-    const y = top + i * (DISPLAY_HEIGHT + 3);
-    center(art.map((l) => `.${l}`), y + 1, { recolor: { W: 'R' } });
-    center(art, y);
+    let x = Math.round((cols - art[0].length) / 2);
+    for (const ch of lines[i]) {
+      const glyph = lettering(ch, 'display');
+      if (ch !== ' ') letters.push({ glyph, x, y: top + i * (DISPLAY_HEIGHT + 3), line: i });
+      x += glyph[0].length + 1;
+    }
   });
+  // Baris bawah jatuh lebih dulu supaya tidak menembus baris di atasnya.
+  letters.sort((a, b) => b.line - a.line || a.x - b.x);
   const nameTop = top + titleRows + 3;
-  if (nameArt) center(nameArt, nameTop, { recolor: { W: 'M' } });
 
   for (const b of bands) drawBand(cloth, b.y, b.name);
 
@@ -122,6 +141,38 @@ export function createScene(layout, name, qr) {
   }
   drawTree(cloth, tree.x, tree.y);
   const helper = { x: tree.x + 39, y: treeGround + 1 - OPUS.height };
+
+  /* Sweater yang menutupi layar saat kartu dibuka */
+  const cover = new Grid(cols, heroRows);
+  weave(cover, 0, heroRows, 'cranberry');
+  weave(cover, 0, 5, 'rib');
+  cover.rect(0, 5, cols, 1, YARN.W);
+
+  /** Mengembalikan baris tempat Opus bergelantung di kepala ritsleting. */
+  function drawCover(frame, from, visibleRows, seconds) {
+    const ride = glide(clamp((seconds - RIDE[0]) / (RIDE[1] - RIDE[0])));
+    const part = clamp((seconds - PART[0]) / (PART[1] - PART[0])) ** 2;
+    const start = -OPUS.height * scale;
+    const y = Math.round(start + (opus.y - start) * ride);
+    const slider = y + 2 * scale;
+    const middle = Math.floor(cols / 2);
+    for (let row = from; row < Math.min(rows, from + visibleRows); row++) {
+      const gap = Math.round(Math.max(0, slider - row) * 0.3 + part * cols * 0.75);
+      const line = row % heroRows;
+      for (let i = 0; i + gap <= middle; i++) {
+        let teeth = 0;
+        if (i === 0) teeth = row % 2 ? YARN.m : YARN.M;
+        if (i === 1 && row % 2) teeth = YARN.M;
+        frame.set(middle - 1 - gap - i, row, teeth || cover.get(Math.max(0, middle - 1 - i), line));
+        frame.set(middle + gap + i, row, teeth || cover.get(Math.min(cols - 1, middle + i), line));
+      }
+    }
+    if (ride < 1) {
+      frame.rect(middle - scale, y - 2 * scale, 2 * scale, 4 * scale, YARN.m);
+      frame.rect(middle - scale, y - 2 * scale, 2 * scale, scale, YARN.M);
+    }
+    return y;
+  }
 
   /* Salju: posisi dihitung dari detak, jadi tidak ada keadaan yang perlu disimpan. */
   const flakes = Array.from({ length: Math.round((cols * heroRows) / 95) }, (_, i) => ({
@@ -140,7 +191,7 @@ export function createScene(layout, name, qr) {
 
   /** Gambar ulang bagian kain yang terlihat. */
   function compose(from, visibleRows, live) {
-    const { tick, beat, look, jumpAt, waveAt, balls, giftAt, confetti, snowing, wind } = live;
+    const { tick, beat, look, jumpAt, waveAt, balls, giftAt, confetti, snowing, wind, intro = null } = live;
     const start = from * cols;
     const frame = new Grid(cols, visibleRows, cloth.data.slice(start, start + visibleRows * cols), from);
     const sees = (y, h) => y < from + visibleRows && y + h > from;
@@ -156,12 +207,36 @@ export function createScene(layout, name, qr) {
         const under = frame.get(x, y);
         if ((under === YARN.P || under === YARN.p) && !hidesName(x, y)) frame.set(x, y, f.yarn);
       }
+      letters.forEach(({ glyph, x, y }, i) => {
+        const fall = intro === null ? 1 : settle(clamp((intro - DROP - i * 0.06) / 0.6));
+        const at = Math.round(y - (y + DISPLAY_HEIGHT + 3) * (1 - fall));
+        frame.sprite(glyph, x + 1, at + 1, { recolor: { W: 'R' } });
+        frame.sprite(glyph, x, at);
+      });
+      if (nameArt) {
+        const width = nameArt[0].length;
+        const shown = intro === null ? width : Math.round(width * clamp((intro - 2.7) / 0.6));
+        if (shown) frame.sprite(nameArt.map((l) => l.slice(0, shown)), Math.round((cols - width) / 2), nameTop, { recolor: { W: 'M' } });
+      }
+
+      const riding = intro !== null && intro < LANDING;
+      const hanging = intro !== null && intro < PART[1] ? drawCover(frame, from, visibleRows, intro) : opus.y;
+      if (riding) {
+        // Garis tepi gelap, supaya topi merahnya terlihat di atas sweater merah.
+        const shape = new Grid(OPUS.width * scale + 2, OPUS.height * scale + 2);
+        drawOpus(shape, 1, 1, scale, { cheer: true });
+        for (let j = 0; j < shape.rows; j++)
+          for (let i = 0; i < shape.cols; i++) {
+            const near = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => shape.get(i + dx, j + dy));
+            if (near) frame.set(opus.x + i - 1, hanging + j - 1, YARN.P);
+          }
+      }
       const jump = JUMP[tick - jumpAt] ?? 0;
       const waving = snowing && tick - waveAt < 24;
-      drawOpus(frame, opus.x, opus.y - jump * scale + (dancing && beat % 2 ? 1 : 0), scale, {
+      drawOpus(frame, opus.x, (riding ? hanging : opus.y) - jump * scale + (dancing && beat % 2 ? 1 : 0), scale, {
         ...look,
-        eyes: jump ? 'happy' : blink,
-        cheer: jump > 0,
+        eyes: jump || riding ? 'happy' : blink,
+        cheer: jump > 0 || riding,
         wave: waving && Math.floor((tick - waveAt) / 3) % 2 === 0,
         step: jump ? 1 : step,
       });

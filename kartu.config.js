@@ -8,19 +8,20 @@ export default {
   // Nama aplikasi dompetnya, muncul di tombol dan petunjuk. Boleh dikosongkan.
   dompet: 'GoPay',
 
-  // Namamu, muncul sebagai tanda tangan di label. Kosongkan kalau tidak perlu.
-  pengirim: '',
+  // Namamu, muncul sebagai tanda tangan di surat.
+  pengirim: 'Chris',
 
   // Nama penerima bawaan. Untuk tiap orang, cukup kirim link dengan ?untuk=Nama
   penerima: '',
 
-  tahun: 2026,
-
-  // Satu baris = satu paragraf.
+  // Isi surat. Satu baris di `pesan` = satu paragraf.
+  judul: 'Selamat Hari Raya Natal 2026!',
   pesan: [
-    'Semoga Natalmu hangat: rumah yang ramai, nastar yang tidak cepat habis, dan orang-orang yang kamu sayang ada di dekatmu.',
-    'Terima kasih sudah menjadi bagian dari tahunku. Di bawah ada hadiah kecil untukmu.',
+    'Kiranya damai dan kasih Kristus senantiasa menyertai setiap langkah kita. Semoga sukacita Natal membawa kehangatan dalam keluarga, pengharapan di tengah kesulitan, serta kekuatan untuk menyambut hari esok.',
+    'Di tengah segala kesibukan dan perjalanan hidup, semoga Natal mengingatkan kita akan arti kasih, pengampunan, dan pengharapan yang sesungguhnya.',
   ],
+  ayat: 'Glory to God in the highest, and on earth peace, goodwill toward men.',
+  penutup: 'Tuhan memberkati kita semua.',
 
   // Alamat situs untuk QR. Kosongkan supaya memakai domain produksi Vercel secara otomatis.
   alamatSitus: '',

@@ -1,7 +1,6 @@
 import config from '../kartu.config.js';
-import { YARN } from './grid.js';
 import { bandHeight, TREE, TREE_ROWS } from './patterns.js';
-import { createScene, giftRows, heroMinRows, GIFT_TICKS, STAR_AT } from './scene.js';
+import { createScene, giftRows, heroMinRows, GIFT_TICKS, INTRO_SECONDS, LANDING, STAR_AT } from './scene.js';
 import { createKnitter } from './knit.js';
 import { createMusic } from './music.js';
 import { qrMatrix } from './qr.js';
@@ -27,14 +26,15 @@ const invited = fromLink ?? (installed ? memory.name : '') ?? '';
 const recipient = (invited || config.penerima || '').replace(/\s+/g, ' ').trim().slice(0, 24);
 
 $('judul').textContent = recipient ? `Selamat Natal, ${recipient}` : 'Selamat Natal';
-$('judul-pesan').textContent = recipient ? `Halo, ${recipient}` : `Natal ${config.tahun}`;
+$('sapaan').textContent = `Untuk ${recipient},`;
+$('sapaan').hidden = !recipient;
+$('judul-pesan').textContent = config.judul;
+$('ayat').textContent = config.ayat;
+$('penutup').textContent = config.penutup;
+$('pengirim').textContent = config.pengirim;
 $('pesan').replaceChildren(
   ...config.pesan.map((text) => Object.assign(document.createElement('p'), { textContent: text })),
 );
-if (config.pengirim) {
-  $('pengirim').textContent = `Salam hangat, ${config.pengirim}`;
-  $('pengirim').hidden = false;
-}
 
 const giftAddress = `${__SITE_URL__ || location.origin}/hadiah`;
 const qr = qrMatrix(giftAddress);
@@ -49,9 +49,8 @@ if (config.dompet) $('ambil').textContent = `Ambil hadiah di ${config.dompet}`;
 
 /* ---------- Keadaan ---------- */
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let insisted = false; // pengunjung menyalakan gerakan sendiri lewat tombol Salju
-const calm = () => reduced.matches && !insisted;
+// Animasi selalu menyala saat kartu dibuka; tombol Salju menghentikannya.
+const calm = () => !live.snowing;
 const touch = matchMedia('(pointer: coarse)');
 const buzz = (pattern) => !calm() && navigator.vibrate?.(pattern);
 const music = createMusic();
@@ -61,13 +60,14 @@ const live = {
   beat: -1,
   look: { lookX: 0, lookY: 0 },
   jumpAt: -100,
-  waveAt: 26,
+  waveAt: 46,
   balls: memory.balls,
   opened: memory.opened,
   giftAt: null,
   confetti: [],
-  snowing: !reduced.matches,
+  snowing: true,
   wind: 0,
+  intro: root.classList.contains('intro') ? 0 : null, // detik sejak animasi masuk dimulai
 };
 const pointer = { x: 0, y: 0, lift: 0, target: 0 };
 let dirty = true;
@@ -83,7 +83,6 @@ let totalRows = 0;
 let windowRows = 0;
 let windowTop = -1;
 let measured = '';
-let revealed = reduced.matches ? Infinity : 0;
 
 function cellFor(width) {
   const ideal = width < 600 ? 6 : Math.min(12, 6 + (width - 600) / 140);
@@ -187,14 +186,6 @@ function followScroll() {
 
 function draw() {
   const { frame, flat } = scene.compose(windowTop, windowRows, live);
-  const viewTop = Math.floor(scrollY / cell);
-  if (revealed < windowRows) {
-    // Baris yang belum dirajut masih kosong; baris terdepan memakai benang marigold.
-    const edge = viewTop + revealed;
-    for (let y = Math.max(edge, windowTop); y < windowTop + windowRows; y++)
-      for (let x = 0; x < cols; x++) frame.set(x, y, 0);
-    for (let x = 0; x < cols; x++) if ((x + live.tick) % 3) frame.set(x, edge, YARN.M);
-  }
   knit({
     grid: frame,
     cell: canvas.width / cols,
@@ -225,7 +216,7 @@ function keepPace(delta) {
 function advance() {
   live.beat = music.beat;
   const giftMoving = live.giftAt !== null && live.tick - live.giftAt <= GIFT_TICKS + 40;
-  if (!live.snowing && !giftMoving && !live.confetti.length && live.tick - live.jumpAt > 10 && revealed >= windowRows) return;
+  if (!live.snowing && !giftMoving && !live.confetti.length && live.tick - live.jumpAt > 10) return;
   live.tick++;
   live.wind += tilt * 0.35;
   dirty = true;
@@ -239,6 +230,26 @@ function advance() {
   });
 }
 
+let introSpeed = 1;
+function playIntro(seconds) {
+  const before = live.intro;
+  live.intro += seconds * introSpeed;
+  if (before < LANDING && live.intro >= LANDING) live.jumpAt = live.tick;
+  if (live.intro >= INTRO_SECONDS) {
+    live.intro = null;
+    root.classList.remove('intro');
+  }
+  dirty = true;
+}
+
+/** Sentuhan atau guliran mempercepat animasi masuk, jadi tidak ada yang dipaksa menunggu. */
+function hurry() {
+  if (live.intro === null) return;
+  introSpeed = 5;
+  root.classList.remove('intro');
+}
+for (const type of ['pointerdown', 'wheel', 'keydown', 'scroll']) addEventListener(type, hurry, { passive: true });
+
 let lastTick = 0;
 let lastFrame = 0;
 function loop(now) {
@@ -250,10 +261,7 @@ function loop(now) {
     lastTick = now - lastTick > TICK * 4 ? now : lastTick + TICK;
     advance();
   }
-  if (revealed < windowRows) {
-    revealed += (innerHeight / cell / 1500) * delta;
-    dirty = true;
-  }
+  if (live.intro !== null) playIntro(delta / 1000);
   if (Math.abs(pointer.target - pointer.lift) > 0.01) {
     pointer.lift += (pointer.target - pointer.lift) * Math.min(1, delta / 90);
     dirty = true;
@@ -352,6 +360,19 @@ $('opus').addEventListener('click', () => {
   clearTimeout(bubbleTimer);
   bubbleTimer = setTimeout(() => bubble.classList.remove('show'), 3500);
 });
+
+/* ---------- Surat ---------- */
+
+const letter = $('surat');
+letter.classList.add('folded');
+new IntersectionObserver(
+  ([entry], observer) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    letter.classList.replace('folded', 'unfold');
+  },
+  { rootMargin: '0px 0px -18% 0px' },
+).observe(letter.parentElement);
 
 /* ---------- Pohon ---------- */
 
@@ -509,14 +530,7 @@ function setSnow(on) {
   $('salju').setAttribute('aria-pressed', on);
   dirty = true;
 }
-$('salju').addEventListener('click', () => {
-  insisted = !live.snowing;
-  setSnow(insisted);
-});
-reduced.addEventListener('change', () => {
-  insisted = false;
-  setSnow(!reduced.matches);
-});
+$('salju').addEventListener('click', () => setSnow(!live.snowing));
 
 /* ---------- Aplikasi ---------- */
 

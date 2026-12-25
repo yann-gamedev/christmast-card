@@ -29,7 +29,9 @@ Hal yang perlu diingat:
 
 Tambahkan nama di belakang alamat: `https://domainmu/?untuk=Budi`. Nama itu ikut dirajut di halaman depan.
 
-Pesan, nama pengirim, dan tahun ada di `kartu.config.js`.
+Isi surat dan nama pengirimnya ada di `kartu.config.js`.
+
+Saat kartu dibuka, Opus menuruni ritsleting sweater dan membukanya. Sentuhan atau guliran mempercepatnya. Animasi selalu menyala, juga di perangkat yang diatur untuk mengurangi gerakan; tombol **Salju** menghentikannya.
 
 ## Di HP
 

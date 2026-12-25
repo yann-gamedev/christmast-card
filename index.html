@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Selamat Natal dari Opus</title>
-    <meta name="description" content="Kartu Natal rajutan, lengkap dengan Opus bertopi Natal dan satu hadiah untuk dibuka." />
+    <title>Selamat Natal dari Chris</title>
+    <meta name="description" content="Sepucuk surat Natal dari Chris, lengkap dengan Opus bertopi Natal dan satu hadiah untuk dibuka." />
     <meta name="theme-color" content="#0c2f2a" />
     <meta name="robots" content="noindex" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Selamat Natal! Ada hadiah untukmu" />
-    <meta property="og:description" content="Kartu Natal rajutan dari Opus. Buka kadonya di dalam." />
+    <meta property="og:description" content="Surat Natal dari Chris, diantar oleh Opus. Buka kadonya di dalam." />
     <meta property="og:image" content="%SITE%/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -21,6 +21,11 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Kartu Natal" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // Animasi masuk hanya diputar kalau kartu dibuka dari atas.
+      if (!location.hash) document.documentElement.classList.add('intro');
+      history.scrollRestoration = 'manual';
+    </script>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -48,27 +53,17 @@
       <div class="band" data-band="opus"></div>
 
       <section class="pesan" data-fabric="cranberry" aria-labelledby="judul-pesan">
-        <article class="label label-wide">
+        <article class="letter" id="surat">
+          <div class="post" aria-hidden="true">
+            <svg class="mark" viewBox="0 0 150 70"><path d="M52 18q12-8 24 0t24 0 24 0 24 0M52 30q12-8 24 0t24 0 24 0 24 0M52 42q12-8 24 0t24 0 24 0 24 0M52 54q12-8 24 0t24 0 24 0 24 0" /><circle cx="35" cy="35" r="30" /><circle cx="35" cy="35" r="22" /><text x="35" y="33">25 DES</text><text x="35" y="45">2026</text></svg>
+            <span class="stamp"><img src="/icon-192.png" width="72" height="72" alt="" /></span>
+          </div>
+          <p id="sapaan" class="hello" hidden></p>
           <h2 id="judul-pesan"></h2>
           <div id="pesan"></div>
-          <p id="pengirim" class="sign" hidden></p>
-          <div class="care">
-            <h3>Petunjuk perawatan Natal</h3>
-            <ul>
-              <li>
-                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 9l3 17h20l3-17M3 9c3 3 5 3 8 0 3 3 7 3 10 0 3 3 5 3 8 0" /></svg>
-                Rendam dalam cokelat hangat
-              </li>
-              <li>
-                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 25h24l-3-12a4 4 0 0 0-4-3H10M4 25c0-6 4-9 10-9h11" /></svg>
-                Hangatkan dengan pelukan
-              </li>
-              <li>
-                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5 29 27H3ZM5 5l22 24M27 5 5 29" /></svg>
-                Jangan dirayakan sendirian
-              </li>
-            </ul>
-          </div>
+          <p id="ayat" class="verse" lang="en"></p>
+          <p id="penutup"></p>
+          <p id="pengirim" class="sign"></p>
         </article>
       </section>
 
