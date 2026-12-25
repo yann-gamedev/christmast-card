@@ -43,6 +43,8 @@ export function createMusic() {
   let origin = 0;
   let next = 0;
   let playing = false;
+  let wanted = false;
+  let changed = () => {};
 
   const pluck = ({ freq, level, ring }, at) => {
     for (const [ratio, gain, decay] of [[1, level, ring], [3.98, level * 0.18, ring * 0.3]]) {
@@ -70,6 +72,17 @@ export function createMusic() {
     }
   };
 
+  const begin = () => {
+    if (playing || !wanted || ctx.state !== 'running') return;
+    playing = true;
+    out.gain.setTargetAtTime(1, ctx.currentTime, 0.02);
+    origin = ctx.currentTime + 0.1;
+    next = 0;
+    schedule();
+    timer = setInterval(schedule, 100);
+    changed();
+  };
+
   return {
     get playing() {
       return playing;
@@ -78,29 +91,40 @@ export function createMusic() {
     get beat() {
       return playing ? Math.max(0, Math.floor((ctx.currentTime - origin) / SECONDS_PER_BEAT)) : -1;
     },
-    async start() {
-      if (playing) return;
+    /** Pengunjung ingin musik, walau browser mungkin masih memblokirnya. */
+    get wanted() {
+      return wanted;
+    },
+    set onchange(listener) {
+      changed = listener;
+    },
+    /** Boleh dipanggil berulang; suara baru keluar setelah browser mengizinkan. */
+    start() {
       const Context = window.AudioContext ?? window.webkitAudioContext;
       if (!Context) return;
+      wanted = true;
       if (!ctx) {
         ctx = new Context();
         out = ctx.createGain();
         out.connect(ctx.destination);
+        ctx.onstatechange = begin;
       }
-      playing = true;
-      await ctx.resume();
-      if (!playing) return;
-      out.gain.setTargetAtTime(1, ctx.currentTime, 0.02);
-      origin = ctx.currentTime + 0.1;
-      next = 0;
-      schedule();
-      timer = setInterval(schedule, 100);
+      if (ctx.state === 'running') begin();
+      else ctx.resume().then(begin, () => {});
     },
     stop() {
+      wanted = false;
       if (!playing) return;
       playing = false;
       clearInterval(timer);
       out.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      changed();
+    },
+    /** Diam selama halaman tidak terlihat, lalu lanjut lagi. */
+    hush(hidden) {
+      if (!playing) return;
+      if (hidden) ctx.suspend();
+      else ctx.resume().catch(() => {});
     },
   };
 }

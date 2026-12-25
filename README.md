@@ -33,6 +33,8 @@ Isi surat dan nama pengirimnya ada di `kartu.config.js`.
 
 Saat kartu dibuka, Opus menuruni ritsleting sweater dan membukanya. Sentuhan atau guliran mempercepatnya. Animasi selalu menyala, juga di perangkat yang diatur untuk mengurangi gerakan; tombol **Salju** menghentikannya.
 
+Musik juga menyala sejak awal. Kalau browser memblokirnya, musik mulai pada ketukan pertama. Tombol **Musik** mematikannya, dan pilihan itu diingat.
+
 ## Di HP
 
 Kartu ini bisa dipasang seperti aplikasi dan tetap terbuka tanpa internet (kecuali saat mengambil hadiah):

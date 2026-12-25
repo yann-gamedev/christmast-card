@@ -9,6 +9,7 @@ uniform vec2 u_grid;
 uniform vec2 u_size;
 uniform float u_cell;
 uniform float u_row0;
+uniform float u_shift;
 uniform vec3 u_pointer;
 uniform vec4 u_flat;
 uniform vec3 u_void;
@@ -20,7 +21,7 @@ float hash(vec2 p){
 }
 
 void main(){
-  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_cell;
+  vec2 p = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y + u_shift) / u_cell;
 
   // Kain terangkat di bawah jari, kecuali di area QR yang harus tetap rata.
   vec2 d = p - u_pointer.xy;
@@ -94,7 +95,7 @@ function createGl(canvas) {
     ])
       gl.texParameteri(gl.TEXTURE_2D, key, value);
     uniforms = Object.fromEntries(
-      ['grid', 'size', 'cell', 'row0', 'pointer', 'flat', 'void'].map((n) => [n, gl.getUniformLocation(program, `u_${n}`)]),
+      ['grid', 'size', 'cell', 'row0', 'shift', 'pointer', 'flat', 'void'].map((n) => [n, gl.getUniformLocation(program, `u_${n}`)]),
     );
     return true;
   };
@@ -103,7 +104,7 @@ function createGl(canvas) {
   canvas.addEventListener('webglcontextlost', (event) => event.preventDefault());
   canvas.addEventListener('webglcontextrestored', init);
 
-  return ({ grid, cell, pointer = [0, 0, 0], flat = [0, 0, 0, 0] }) => {
+  return ({ grid, cell, shift = 0, pointer = [0, 0, 0], flat = [0, 0, 0, 0] }) => {
     if (gl.isContextLost()) return;
     gl.viewport(0, 0, canvas.width, canvas.height);
     const bytes = new Uint8Array(grid.data.buffer, grid.data.byteOffset, grid.data.byteLength);
@@ -112,6 +113,7 @@ function createGl(canvas) {
     gl.uniform2f(uniforms.size, canvas.width, canvas.height);
     gl.uniform1f(uniforms.cell, cell);
     gl.uniform1f(uniforms.row0, grid.offsetY);
+    gl.uniform1f(uniforms.shift, shift);
     gl.uniform3fv(uniforms.pointer, pointer);
     gl.uniform4fv(uniforms.flat, flat);
     gl.uniform3fv(uniforms.void, VOID);
@@ -120,7 +122,7 @@ function createGl(canvas) {
 }
 
 /* Cadangan tanpa WebGL: piksel diperbesar, lalu ditimpa bayangan jahitan. */
-function create2d(canvas) {
+export function create2d(canvas) {
   const ctx = canvas.getContext('2d');
   const source = document.createElement('canvas');
   let tile = null;
@@ -149,25 +151,26 @@ function create2d(canvas) {
     return tile;
   };
 
-  return ({ grid, cell, flat = [0, 0, 0, 0] }) => {
+  return ({ grid, cell, shift = 0, flat = [0, 0, 0, 0] }) => {
     source.width = grid.cols;
     source.height = grid.rows;
     const bytes = new Uint8ClampedArray(grid.data.buffer.slice(grid.data.byteOffset, grid.data.byteOffset + grid.data.byteLength));
     source.getContext('2d').putImageData(new ImageData(bytes, grid.cols, grid.rows), 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, -shift);
     ctx.fillStyle = `rgb(${VOID.map((v) => v * 255).join(' ')})`;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, canvas.width, canvas.height + shift);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(source, 0, 0, grid.cols * cell, grid.rows * cell);
     ctx.fillStyle = stitches(cell);
     const [x0, y0, x1, y1] = flat.map((v) => v * cell);
     const everywhereElse = new Path2D();
-    everywhereElse.rect(0, 0, canvas.width, canvas.height);
+    everywhereElse.rect(0, 0, canvas.width, canvas.height + shift);
     everywhereElse.rect(x0, y0, x1 - x0, y1 - y0);
     ctx.fill(everywhereElse, 'evenodd');
   };
 }
 
-/** Mengembalikan fungsi draw({ grid, cell, pointer, flat }) dengan cell dalam piksel perangkat. */
+/** Mengembalikan fungsi draw({ grid, cell, shift, pointer, flat }) dengan cell dan shift dalam piksel kanvas. */
 export function createKnitter(canvas) {
   return createGl(canvas) ?? create2d(canvas);
 }

@@ -1,7 +1,7 @@
 import config from '../kartu.config.js';
 import { bandHeight, TREE, TREE_ROWS } from './patterns.js';
 import { createScene, giftRows, heroMinRows, GIFT_TICKS, INTRO_SECONDS, LANDING, STAR_AT } from './scene.js';
-import { createKnitter } from './knit.js';
+import { create2d, createKnitter } from './knit.js';
 import { createMusic } from './music.js';
 import { qrMatrix } from './qr.js';
 import { load, save } from './memory.js';
@@ -76,6 +76,10 @@ let dirty = true;
 
 const canvas = $('kain');
 const knit = createKnitter(canvas);
+// Salinan seluruh kain dalam resolusi rendah, terlihat kalau guliran mendahului kanvas utama.
+const base = $('dasar');
+const knitBase = create2d(base);
+const BASE_CELL = 4;
 let scene;
 let cell = 6;
 let cols = 0;
@@ -101,14 +105,30 @@ function screenHeight(unit) {
 }
 
 let quality = 1;
+let density = 1;
+let shift = 0;
 function sizeCanvas() {
   const width = root.clientWidth;
   const height = windowRows * cell;
-  const density = Math.min(devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (width * height))) * quality;
+  density = Math.min(devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (width * height))) * quality;
   canvas.width = Math.round(width * density);
   canvas.height = Math.round(height * density);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
+  canvas.style.width = `${canvas.width / density}px`;
+  canvas.style.height = `${canvas.height / density}px`;
+  placeCanvas();
+}
+
+/** Kanvas selalu jatuh di piksel utuh; sisanya digeser di dalam gambar, jadi jahitan tidak bergetar saat dipindah. */
+function placeCanvas() {
+  const top = Math.max(0, windowTop) * cell * density;
+  const snapped = Math.ceil(top - 1e-6);
+  shift = Math.max(0, snapped - top);
+  canvas.style.transform = `translate3d(0, ${snapped / density}px, 0)`;
+}
+
+function drawBase() {
+  const { frame, flat } = scene.compose(0, totalRows, { ...live, confetti: [] });
+  knitBase({ grid: frame, cell: BASE_CELL, flat: flat ?? undefined });
 }
 
 function measure() {
@@ -156,6 +176,10 @@ function measure() {
   windowRows = Math.min(totalRows, Math.ceil(viewRows * 1.5) + 2);
   windowTop = -1;
   sizeCanvas();
+  base.width = cols * BASE_CELL;
+  base.height = totalRows * BASE_CELL;
+  base.style.width = `${width}px`;
+  base.style.height = `${totalRows * cell}px`;
 
   const { x, y, size, height: tall } = scene.opus;
   Object.assign($('opus').style, {
@@ -168,19 +192,29 @@ function measure() {
   // Mengubah ukuran kanvas mengosongkannya, jadi gambar ulang sebelum layar sempat berkedip.
   followScroll();
   draw();
+  drawBase();
 }
 
-/** Kanvas lebih tinggi dari layar dan hanya dipindah saat hampir habis, jadi gulirannya mulus. */
+/**
+ * Kanvas lebih tinggi dari layar dan dipindah sebelum tepinya terlihat. Browser menggulir halaman tanpa menunggu
+ * kode ini, jadi sebagian besar cadangannya ditaruh di arah guliran.
+ */
+let heading = 1;
+let seenTop = 0;
 function followScroll() {
   const viewTop = Math.floor(scrollY / cell);
   const viewRows = Math.ceil(innerHeight / cell);
-  const covered = windowTop >= 0 && viewTop >= windowTop && viewTop + viewRows <= windowTop + windowRows;
-  if (covered) return;
-  const slack = Math.floor((windowRows - viewRows) / 2);
-  const next = Math.max(0, Math.min(totalRows - windowRows, viewTop - slack));
+  if (viewTop !== seenTop) heading = viewTop > seenTop ? 1 : -1;
+  seenTop = viewTop;
+  const spare = windowRows - viewRows;
+  const above = viewTop - windowTop;
+  const ahead = heading > 0 ? spare - above : above;
+  if (windowTop >= 0 && above >= 0 && above <= spare && ahead > spare * 0.4) return;
+  const behind = Math.floor(spare * (heading > 0 ? 0.15 : 0.85));
+  const next = Math.max(0, Math.min(totalRows - windowRows, viewTop - behind));
   if (next === windowTop) return;
   windowTop = next;
-  canvas.style.transform = `translate3d(0, ${windowTop * cell}px, 0)`;
+  placeCanvas();
   dirty = true;
 }
 
@@ -188,24 +222,30 @@ function draw() {
   const { frame, flat } = scene.compose(windowTop, windowRows, live);
   knit({
     grid: frame,
-    cell: canvas.width / cols,
+    cell: cell * density,
+    shift,
     pointer: [pointer.x / cell, pointer.y / cell - windowTop, pointer.lift],
     flat: flat ?? undefined,
   });
 }
 
 /** Turunkan ketajaman kalau GPU tidak sanggup, supaya animasi tetap lancar di HP sederhana. */
+let scrolledAt = -1000;
 const pace = { idle: 16.7, busy: 16.7, samples: 0, drew: false };
 function keepPace(delta) {
   if (delta > 250) return;
   const kind = pace.drew ? 'busy' : 'idle';
   pace[kind] += (delta - pace[kind]) * 0.08;
-  if (!pace.drew || ++pace.samples < 40) return;
+  if (!pace.drew || ++pace.samples < 30) return;
+  // Perubahan ketajaman terlihat seperti kedipan kalau terjadi di tengah guliran.
+  if (performance.now() - scrolledAt < 400) return;
   // Layar biasa hampir tidak punya ruang untuk turun; layar HP yang rapat punya banyak.
   const floor = Math.max(0.5, 0.8 / (devicePixelRatio || 1));
   if (quality <= floor) return;
   if (pace.busy > 26 && pace.busy > pace.idle * 1.4) {
-    quality = Math.max(floor, quality * 0.8);
+    // Langsung ke ketajaman yang sanggup digambar, supaya cukup sekali berubah.
+    quality *= Math.max(0.5, Math.min(0.85, Math.sqrt(20 / pace.busy)));
+    if (quality < floor * 1.15) quality = floor;
     pace.samples = 0;
     pace.busy = pace.idle;
     sizeCanvas();
@@ -334,6 +374,9 @@ let lastScroll = scrollY;
 addEventListener(
   'scroll',
   () => {
+    // Awal guliran baru: samakan kain dasar dengan keadaan pohon dan kado terakhir.
+    if (performance.now() - scrolledAt > 200) drawBase();
+    scrolledAt = performance.now();
     if (Math.abs(scrollY - lastScroll) < 8) return;
     controls.classList.toggle('tucked', scrollY > lastScroll && scrollY > 80);
     lastScroll = scrollY;
@@ -502,28 +545,27 @@ $('simpan').addEventListener('click', async () => {
 
 function showMusic() {
   $('musik').setAttribute('aria-pressed', music.playing);
+  dirty = true;
 }
-
+music.onchange = showMusic;
 $('musik').addEventListener('click', () => {
   if (music.playing) music.stop();
   else music.start();
-  memory.music = music.playing;
+  memory.muted = !music.wanted;
   remember();
-  showMusic();
 });
 
-if (memory.music) {
-  // Browser baru mengizinkan suara setelah sentuhan pertama.
-  addEventListener(
-    'click',
-    (event) => {
-      if (event.target.closest('#musik') || music.playing) return;
-      music.start();
-      showMusic();
-    },
-    { once: true },
-  );
+/* Musik menyala sejak awal. Browser yang memblokirnya baru mengizinkan setelah ketukan pertama. */
+const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+function firstTouch(event) {
+  if (music.playing || memory.muted) GESTURES.forEach((type) => removeEventListener(type, firstTouch, true));
+  else if (!event.target.closest?.('#musik')) music.start();
 }
+if (!memory.muted) {
+  music.start();
+  GESTURES.forEach((type) => addEventListener(type, firstTouch, { capture: true, passive: true }));
+}
+document.addEventListener('visibilitychange', () => music.hush(document.hidden));
 
 function setSnow(on) {
   live.snowing = on;
